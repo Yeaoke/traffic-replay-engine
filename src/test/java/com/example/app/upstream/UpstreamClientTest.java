@@ -2,71 +2,71 @@ package com.example.app.upstream;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeoutException;
 
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
 
+import com.example.app.config.EngineProperties;
 import com.example.app.proxy.ProxyHandler;
-import com.example.app.upstream.UpstreamClient.UpstreamResponse;
 
-import io.netty.buffer.Unpooled;
-import io.netty.channel.embedded.EmbeddedChannel;
-import io.netty.handler.codec.http.DefaultFullHttpRequest;
-import io.netty.handler.codec.http.FullHttpResponse;
-import io.netty.handler.codec.http.HttpMethod;
-import io.netty.handler.codec.http.HttpResponseStatus;
-import io.netty.handler.codec.http.HttpVersion;
+import com.sun.net.httpserver.*;
+
 import io.netty.util.CharsetUtil;
-import reactor.core.publisher.Mono;
 
-@ExtendWith(MockitoExtension.class)
 class UpstreamClientTest {
     
     @InjectMocks
     private ProxyHandler proxyHandler;
 
-    @Mock
-    private UpstreamClient upstreamClient;
+    record ReceivedRequest(String method, String path, String body) {};
 
     @Test
-    void upstreamClient_postMessage_StatusCreated() {
-        String message = "Hello";
-        String bodyResponse = "OK";
-        UpstreamResponse upstreamResponse = new UpstreamResponse(201, bodyResponse);
-        
-        when(upstreamClient.postMessage("/messages", message))
-            .thenReturn(Mono.just(upstreamResponse));
+    void checkUpstreamClientWork_OK() throws IOException, InterruptedException, ExecutionException, TimeoutException {
+        var received = new CompletableFuture<ReceivedRequest>();        
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    
+        server.createContext("/messages",
+            exchange -> {
+                try (exchange) {
+                    String body = new String(exchange.getRequestBody().readAllBytes(), CharsetUtil.UTF_8);
+                    received.complete(new ReceivedRequest(
+                            exchange.getRequestMethod(),
+                            exchange.getRequestURI().toString(),
+                            body
+                        )
+                    );
 
-        EmbeddedChannel channel = new EmbeddedChannel(new ProxyHandler(upstreamClient));        
+                    byte[] reply = "OK".getBytes(StandardCharsets.UTF_8);
 
-        try {
-            var req = new DefaultFullHttpRequest(
-                HttpVersion.HTTP_1_1,
-                HttpMethod.POST,
-                "/messages",
-                Unpooled.copiedBuffer(message, CharsetUtil.UTF_8)
-            );
-            channel.writeInbound(req);
-
-            verify(upstreamClient).postMessage("/messages", message);
-
-            FullHttpResponse res = channel.readOutbound();
-            assertNotNull(res);
-            try {
-                assertEquals(HttpResponseStatus.CREATED, res.status());
-                assertEquals(bodyResponse, res.content().toString(CharsetUtil.UTF_8));
-            } finally {
-                res.release();
+                    exchange.getResponseHeaders().set("Content-Type","text/plain; charset=UTF-8");
+                    exchange.sendResponseHeaders(201, reply.length);
+                    exchange.getResponseBody().write(reply);
+                }
             }
+        );
 
+        server.start();
+        try {
+            int port = server.getAddress().getPort();
+            var properties = new EngineProperties("127.0.0.1", port);
+            var upstreamClient = new UpstreamClient(properties);
 
+            var response = upstreamClient.postMessage("/messages", "Hello")
+                    .block(Duration.ofSeconds(5));
+
+            assertNotNull(response);
+            assertEquals(201, response.status());
+            assertEquals("OK", response.body());
         } finally {
-            channel.finishAndReleaseAll();
+            server.stop(0);
         }
     }
 

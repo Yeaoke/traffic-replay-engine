@@ -2,13 +2,17 @@ package com.example.app.proxy;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-
-import java.nio.charset.StandardCharsets;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
+import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+
+import com.example.app.upstream.UpstreamClient;
+import com.example.app.upstream.UpstreamClient.UpstreamResponse;
 
 import io.netty.buffer.Unpooled;
 import io.netty.channel.embedded.EmbeddedChannel;
@@ -18,6 +22,7 @@ import io.netty.handler.codec.http.HttpMethod;
 import io.netty.handler.codec.http.HttpResponseStatus;
 import io.netty.handler.codec.http.HttpVersion;
 import io.netty.util.CharsetUtil;
+import reactor.core.publisher.Mono;
 
 @ExtendWith(MockitoExtension.class)
 class ProxyHandlerTest {
@@ -25,30 +30,41 @@ class ProxyHandlerTest {
     @InjectMocks 
     private ProxyHandler proxyHandler;
 
+    @Mock
+    private UpstreamClient upstreamClient;
+
     @Test
-    void checkProxyHandlerWork_OK() {
-        EmbeddedChannel channel = new EmbeddedChannel(proxyHandler);
+    void checkProxyHandlerWork_StatusCreated() {
+        String message = "Hello";
+        String bodyResponse = "OK";
+        UpstreamResponse upstreamResponse = new UpstreamResponse(201, bodyResponse);
+        
+        when(upstreamClient.postMessage("/messages", message))
+            .thenReturn(Mono.just(upstreamResponse));
+
+        EmbeddedChannel channel = new EmbeddedChannel(new ProxyHandler(upstreamClient));        
 
         try {
-            String message = "Привет";
-
-            var request = new DefaultFullHttpRequest(
+            var req = new DefaultFullHttpRequest(
                 HttpVersion.HTTP_1_1,
                 HttpMethod.POST,
-                "/sample",
+                "/messages",
                 Unpooled.copiedBuffer(message, CharsetUtil.UTF_8)
             );
-            channel.writeInbound(request);
+            channel.writeInbound(req);
 
-            FullHttpResponse response = channel.readOutbound();
-            assertNotNull(response);
+            verify(upstreamClient).postMessage("/messages", message);
 
+            FullHttpResponse res = channel.readOutbound();
+            assertNotNull(res);
             try {
-                assertEquals(HttpResponseStatus.OK, response.status());
-                assertEquals("Привет", response.content().toString(StandardCharsets.UTF_8));
+                assertEquals(HttpResponseStatus.CREATED, res.status());
+                assertEquals(bodyResponse, res.content().toString(CharsetUtil.UTF_8));
             } finally {
-                response.release();
+                res.release();
             }
+
+
         } finally {
             channel.finishAndReleaseAll();
         }
