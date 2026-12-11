@@ -1,5 +1,8 @@
 package com.example.app.config;
 
+import com.example.app.proxy.ProxyHandler;
+import com.example.app.upstream.UpstreamClient;
+
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelInitializer;
 import io.netty.channel.ChannelPipeline;
@@ -8,13 +11,14 @@ import io.netty.handler.codec.http.HttpServerCodec;
 
 public class ServerInitializer extends ChannelInitializer<Channel> {
 
+    private UpstreamClient upstreamClient;
+
     @Override
     protected void initChannel(Channel ch) throws Exception {
         ChannelPipeline pipeline = ch.pipeline();
 
-        pipeline.addLast(new HttpServerCodec()); // получем HTTP-запрос, кодируем ответ
+        pipeline.addLast(new HttpServerCodec());
         pipeline.addLast(new HttpObjectAggregator(65536));
-        pipeline.addLast(null); // Контроллер Сервера
+        pipeline.addLast(new ProxyHandler(upstreamClient));
     }
-
 }

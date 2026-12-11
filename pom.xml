@@ -78,6 +78,12 @@
             <artifactId>netty-resolver</artifactId>
         </dependency>
 
+        <!-- HTTP-клиент для отправки запросов целевому серверу -->
+        <dependency>
+            <groupId>io.projectreactor.netty</groupId>
+            <artifactId>reactor-netty-http</artifactId>
+        </dependency>
+
         <!-- Prometheus-метрики -->
         <dependency>
             <groupId>io.micrometer</groupId>
