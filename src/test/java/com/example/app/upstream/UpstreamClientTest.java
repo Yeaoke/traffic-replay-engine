@@ -30,7 +30,7 @@ class UpstreamClientTest {
 
     @Test
     void checkUpstreamClientWork_OK() throws IOException, InterruptedException, ExecutionException, TimeoutException {
-        var received = new CompletableFuture<ReceivedRequest>();        
+        var received = new CompletableFuture<ReceivedRequest>();
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
     
         server.createContext("/messages",

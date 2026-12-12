@@ -8,10 +8,12 @@ import io.netty.channel.ChannelInitializer;
 import io.netty.channel.ChannelPipeline;
 import io.netty.handler.codec.http.HttpObjectAggregator;
 import io.netty.handler.codec.http.HttpServerCodec;
+import lombok.RequiredArgsConstructor;
 
+@RequiredArgsConstructor
 public class ServerInitializer extends ChannelInitializer<Channel> {
 
-    private UpstreamClient upstreamClient;
+    private final UpstreamClient upstreamClient;
 
     @Override
     protected void initChannel(Channel ch) throws Exception {

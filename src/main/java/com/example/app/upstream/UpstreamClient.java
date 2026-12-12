@@ -18,7 +18,7 @@ public class UpstreamClient {
             .host(properties.host())
             .port(properties.port())
             .headers(headers -> headers.set(
-                HttpHeaderNames.CONTENT_TYPE, "text/plain; charset=UTF-8"        
+                HttpHeaderNames.CONTENT_TYPE, "text/plain; charset=UTF-8"
             )
         );
     }
@@ -33,7 +33,7 @@ public class UpstreamClient {
                     (res, body) -> body.asString(StandardCharsets.UTF_8)
                                     .defaultIfEmpty("")
                                     .map(text -> new UpstreamResponse(res.status().code(), text)));
-    } 
+    }
 
     public record UpstreamResponse(int status, String body) {}
 }

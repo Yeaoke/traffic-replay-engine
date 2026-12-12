@@ -27,7 +27,7 @@ import reactor.core.publisher.Mono;
 @ExtendWith(MockitoExtension.class)
 class ProxyHandlerTest {
     
-    @InjectMocks 
+    @InjectMocks
     private ProxyHandler proxyHandler;
 
     @Mock
@@ -42,7 +42,7 @@ class ProxyHandlerTest {
         when(upstreamClient.postMessage("/messages", message))
             .thenReturn(Mono.just(upstreamResponse));
 
-        EmbeddedChannel channel = new EmbeddedChannel(new ProxyHandler(upstreamClient));        
+        EmbeddedChannel channel = new EmbeddedChannel(new ProxyHandler(upstreamClient));
 
         try {
             var req = new DefaultFullHttpRequest(

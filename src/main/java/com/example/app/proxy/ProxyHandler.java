@@ -27,7 +27,7 @@ public class ProxyHandler extends SimpleChannelInboundHandler<FullHttpRequest> {
     }
 
     @Override
-    protected void channelRead0(ChannelHandlerContext ctx, FullHttpRequest request) throws Exception {        
+    protected void channelRead0(ChannelHandlerContext ctx, FullHttpRequest request) throws Exception {
         String uri = request.uri();
         var version = request.protocolVersion();
         String message = request.content().toString(CharsetUtil.UTF_8);
@@ -47,7 +47,7 @@ public class ProxyHandler extends SimpleChannelInboundHandler<FullHttpRequest> {
                         HttpResponseStatus.valueOf(upstream.status()),
                         upstream.body()
                 ),
-            error -> { 
+            error -> {
                     log.warn("Ошибка запроса к upstream: {}", uri, error);
                     writeResponse(
                         ctx,
@@ -60,7 +60,7 @@ public class ProxyHandler extends SimpleChannelInboundHandler<FullHttpRequest> {
         );
 
     }
- 
+
     
     private void writeResponse(
         ChannelHandlerContext ctx,
@@ -77,6 +77,7 @@ public class ProxyHandler extends SimpleChannelInboundHandler<FullHttpRequest> {
         HttpUtil.setKeepAlive(response, keepAlive);
 
         var write = ctx.writeAndFlush(response);
+        
         if (!keepAlive) {
             write.addListener(ChannelFutureListener.CLOSE);
         }

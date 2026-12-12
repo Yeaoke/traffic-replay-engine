@@ -2,6 +2,7 @@ package com.example.app.proxy;
 
 import com.example.app.config.EngineProperties;
 import com.example.app.config.ServerInitializer;
+import com.example.app.upstream.UpstreamClient;
 
 import io.netty.bootstrap.ServerBootstrap;
 import io.netty.channel.Channel;
@@ -9,34 +10,29 @@ import io.netty.channel.ChannelOption;
 import io.netty.channel.EventLoopGroup;
 import io.netty.channel.nio.NioEventLoopGroup;
 import io.netty.channel.socket.nio.NioServerSocketChannel;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
 
 @Log4j2
+@RequiredArgsConstructor
 public class ProxyServer {
     
-    private EngineProperties properties;
+    private final EngineProperties properties;
+    private final UpstreamClient upstreamClient;
 
-    public ProxyServer(EngineProperties properties) {
-        this.properties = properties;
-    }
-
-    public void run() throws InterruptedException {
+    public Channel start() throws InterruptedException {
         EventLoopGroup connectionGroup = new NioEventLoopGroup();
         EventLoopGroup traffictGroup = new NioEventLoopGroup();
 
+        boolean started = false;
         try {
             ServerBootstrap bootstrap = new ServerBootstrap();
 
             bootstrap.group(connectionGroup, traffictGroup)
                 .channel(NioServerSocketChannel.class)
-                .childHandler(new ServerInitializer())
+                .childHandler(new ServerInitializer(upstreamClient))
                 .option(ChannelOption.SO_BACKLOG, 128)
                 .childOption(ChannelOption.SO_KEEPALIVE, true);
-
-            Channel serverChannel = bootstrap
-                .bind(properties.host(), properties.port())
-                .sync()
-                .channel();
 
             log.info(
                 "Прокси слушает хост: {} на порту: {}",
@@ -44,10 +40,26 @@ public class ProxyServer {
                 String.valueOf(properties.port())
             );
 
-            serverChannel.closeFuture().sync();
+            Channel serverChannel = bootstrap
+                    .bind(properties.host(), properties.port())
+                    .sync()
+                    .channel();
+
+            serverChannel.closeFuture().addListener(
+                future -> {
+                    connectionGroup.shutdownGracefully();
+                    traffictGroup.shutdownGracefully();
+                }
+            );
+            
+            started = true;
+            
+            return serverChannel;
         } finally {
-            connectionGroup.shutdownGracefully();
-            traffictGroup.shutdownGracefully();
+            if (!started) {
+                connectionGroup.shutdownGracefully();
+                traffictGroup.shutdownGracefully();
+            }
         }
     }
 }
