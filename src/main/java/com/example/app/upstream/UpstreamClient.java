@@ -4,10 +4,16 @@ import reactor.core.publisher.Mono;
 import reactor.netty.http.client.HttpClient;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.List;
 
 import com.example.app.config.EngineProperties;
+import com.example.app.dto.input.ProxyRequest;
+import com.example.app.dto.output.ProxyResponse;
 
+import io.netty.channel.ChannelOption;
 import io.netty.handler.codec.http.HttpHeaderNames;
+import io.netty.handler.codec.http.HttpHeaders;
 
 public class UpstreamClient {
 
@@ -17,23 +23,41 @@ public class UpstreamClient {
         this.httpClient = HttpClient.create()
             .host(properties.host())
             .port(properties.port())
-            .headers(headers -> headers.set(
-                HttpHeaderNames.CONTENT_TYPE, "text/plain; charset=UTF-8"
-            )
-        );
+            .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, 3000)
+            .responseTimeout(Duration.ofSeconds(5));
     }
 
-    /* path - для примера /message или /data, message - json */
-    public Mono<UpstreamResponse> postMessage(String path, String message) {
-        return httpClient.post()
-                .uri(path)
+    public Mono<ProxyResponse> forward(ProxyRequest request) {
+        return httpClient
+                .headers(headers -> copyHeaders(request.headers(), headers))
+                .request(request.method())
+                .uri(request.uri())
                 .send(
-                    (req, outbound) -> outbound.sendString(Mono.just(message), StandardCharsets.UTF_8))
+                    (req, outbound) -> outbound.sendString(Mono.just(request.body()), StandardCharsets.UTF_8))
                 .responseSingle(
                     (res, body) -> body.asString(StandardCharsets.UTF_8)
                                     .defaultIfEmpty("")
-                                    .map(text -> new UpstreamResponse(res.status().code(), text)));
+                                    .map(text -> new ProxyResponse(
+                                        res.status().code(),
+                                        res.responseHeaders().copy(),
+                                        text
+                                        )
+                                    )
+                                );
     }
 
-    public record UpstreamResponse(int status, String body) {}
+    private void copyHeaders(HttpHeaders source, HttpHeaders target) {
+        List<CharSequence> allowedType = List.of(
+            HttpHeaderNames.CONTENT_TYPE,
+            HttpHeaderNames.ACCEPT,
+            HttpHeaderNames.ACCEPT_LANGUAGE,
+            HttpHeaderNames.USER_AGENT
+        );
+
+        for (CharSequence name : allowedType) {
+            if (source.contains(name)) {
+                target.set(name, source.getAll(name));
+            }
+        }
+    }
 }
