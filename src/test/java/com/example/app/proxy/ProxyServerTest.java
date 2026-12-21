@@ -21,6 +21,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.example.app.config.EngineProperties;
+import com.example.app.recorder.TrafficRecorder;
+import com.example.app.storage.TrafficStorage;
 import com.example.app.upstream.UpstreamClient;
 import com.sun.net.httpserver.*;
 
@@ -28,7 +30,10 @@ import com.sun.net.httpserver.*;
 class ProxyServerTest {
 
     @Mock
-    private ProxyHandler proxyHandler;;
+    private ProxyHandler proxyHandler;
+
+    @Mock
+    private TrafficStorage trafficStorage;
 
     record ReceivedRequest(String method, String path, String body) {}
 
@@ -61,9 +66,10 @@ class ProxyServerTest {
         try {
             var upstreamProperties = new EngineProperties("127.0.0.1", upstream.getAddress().getPort());
             var proxyProperties = new EngineProperties("127.0.0.1", 0);
+            var trafficRecorder = new TrafficRecorder(trafficStorage);
 
             UpstreamClient upstreamClient = new UpstreamClient(upstreamProperties);
-            ProxyServer proxyServer = new ProxyServer(proxyProperties, upstreamClient);
+            ProxyServer proxyServer = new ProxyServer(proxyProperties, upstreamClient, trafficRecorder);
 
             var channel = proxyServer.start();
 

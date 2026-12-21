@@ -1,10 +1,13 @@
 package com.example.app.proxy;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.TimeoutException;
 
 import com.example.app.dto.input.ProxyRequest;
 import com.example.app.dto.output.ProxyResponse;
+import com.example.app.recorder.TrafficRecorder;
 import com.example.app.upstream.UpstreamClient;
 
 import io.netty.buffer.ByteBuf;
@@ -30,20 +33,31 @@ import lombok.extern.log4j.Log4j2;
 public class ProxyHandler extends SimpleChannelInboundHandler<FullHttpRequest> {
 
     private final UpstreamClient upstreamClient;
+    private final TrafficRecorder trafficRecorder;
 
-    public ProxyHandler(UpstreamClient upstreamClient) {
+    public ProxyHandler(
+        UpstreamClient upstreamClient,
+        TrafficRecorder trafficRecorder
+    ) {
         this.upstreamClient = upstreamClient;
+        this.trafficRecorder = trafficRecorder;
     }
 
     @Override
-    protected void channelRead0(ChannelHandlerContext ctx, FullHttpRequest request) throws Exception {
+    protected void channelRead0(
+        ChannelHandlerContext ctx,
+        FullHttpRequest request
+    ) {
+        Instant timestamp = Instant.now();
+        long start = System.nanoTime();
+
         var version = request.protocolVersion();
         boolean keepAlive = HttpUtil.isKeepAlive(request);
 
         log.debug(
             "Получен HTTP-запрос: {} {}",
-            request.uri(),
-            request.method()
+            request.method(),
+            request.uri()
         );
 
         ProxyRequest proxyRequest = new ProxyRequest(
@@ -56,10 +70,51 @@ public class ProxyHandler extends SimpleChannelInboundHandler<FullHttpRequest> {
         upstreamClient.forward(proxyRequest)
             .timeout(Duration.ofSeconds(5))
             .subscribe(
-                response -> writeResponse(ctx, version, keepAlive, response),
-                error -> handleError(ctx, version, keepAlive, error)
-            );
+                response -> {
+                    Duration duration = Duration.ofNanos(
+                        System.nanoTime() - start
+                    );
 
+                    saveSafely(
+                        proxyRequest,
+                        response,
+                        timestamp,
+                        duration,
+                        null
+                    );
+
+                    writeResponse(ctx, version, keepAlive, response);
+                },
+                error -> handleError(
+                    ctx,
+                    version,
+                    keepAlive,
+                    proxyRequest,
+                    timestamp,
+                    start,
+                    error
+                )
+            );
+    }
+
+    private void saveSafely(
+        ProxyRequest request,
+        ProxyResponse response,
+        Instant timestamp,
+        Duration duration,
+        String errorMessage
+    ) {
+        try {
+            trafficRecorder.saveRecord(
+                request,
+                response,
+                timestamp,
+                duration,
+                errorMessage
+            );
+        } catch (RuntimeException e) {
+            log.error("Ошибка сохранения HTTP-трафика", e);
+        }
     }
 
     private static final List<CharSequence> RESPONSE_HEADERS = List.of(
@@ -81,11 +136,18 @@ public class ProxyHandler extends SimpleChannelInboundHandler<FullHttpRequest> {
         ChannelHandlerContext ctx,
         HttpVersion version,
         boolean keepAlive,
+        ProxyRequest request,
+        Instant timestamp,
+        long start,
         Throwable error
     ) {
         log.warn("Ошибка обращения к upstream", error);
 
         HttpResponseStatus status = resolveErrorStatus(error);
+
+        Duration duration = Duration.ofNanos(
+            System.nanoTime() - start
+        );
 
         ProxyResponse response = new ProxyResponse(
             status.code(),
@@ -96,11 +158,19 @@ public class ProxyHandler extends SimpleChannelInboundHandler<FullHttpRequest> {
             status.reasonPhrase()
         );
 
+        saveSafely(
+            request,
+            response,
+            timestamp,
+            duration,
+            error.toString()
+        );
+
         writeResponse(ctx, version, keepAlive, response);
     }
 
     private HttpResponseStatus resolveErrorStatus(Throwable error) {
-        if (error instanceof ReadTimeoutException || error instanceof ConnectTimeoutException) {
+        if (error instanceof TimeoutException || error instanceof ReadTimeoutException || error instanceof ConnectTimeoutException) {
             return HttpResponseStatus.GATEWAY_TIMEOUT;
         }
 
@@ -129,7 +199,7 @@ public class ProxyHandler extends SimpleChannelInboundHandler<FullHttpRequest> {
         var write = ctx.writeAndFlush(response);
         
         if (!keepAlive) {
-           write.addListener(ChannelFutureListener.CLOSE);
-       }
+            write.addListener(ChannelFutureListener.CLOSE);
+        }
     }
 }

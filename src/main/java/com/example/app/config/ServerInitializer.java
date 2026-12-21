@@ -1,6 +1,7 @@
 package com.example.app.config;
 
 import com.example.app.proxy.ProxyHandler;
+import com.example.app.recorder.TrafficRecorder;
 import com.example.app.upstream.UpstreamClient;
 
 import io.netty.channel.Channel;
@@ -14,6 +15,7 @@ import lombok.RequiredArgsConstructor;
 public class ServerInitializer extends ChannelInitializer<Channel> {
 
     private final UpstreamClient upstreamClient;
+    private final TrafficRecorder trafficRecorder;
 
     @Override
     protected void initChannel(Channel ch) throws Exception {
@@ -21,6 +23,6 @@ public class ServerInitializer extends ChannelInitializer<Channel> {
 
         pipeline.addLast(new HttpServerCodec());
         pipeline.addLast(new HttpObjectAggregator(65536));
-        pipeline.addLast(new ProxyHandler(upstreamClient));
+        pipeline.addLast(new ProxyHandler(upstreamClient, trafficRecorder));
     }
 }

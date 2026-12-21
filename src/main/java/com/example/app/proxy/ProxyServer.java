@@ -2,6 +2,7 @@ package com.example.app.proxy;
 
 import com.example.app.config.EngineProperties;
 import com.example.app.config.ServerInitializer;
+import com.example.app.recorder.TrafficRecorder;
 import com.example.app.upstream.UpstreamClient;
 
 import io.netty.bootstrap.ServerBootstrap;
@@ -19,6 +20,7 @@ public class ProxyServer {
     
     private final EngineProperties properties;
     private final UpstreamClient upstreamClient;
+    private final TrafficRecorder trafficRecorder;
 
     public Channel start() throws InterruptedException {
         EventLoopGroup connectionGroup = new NioEventLoopGroup();
@@ -30,7 +32,7 @@ public class ProxyServer {
 
             bootstrap.group(connectionGroup, traffictGroup)
                 .channel(NioServerSocketChannel.class)
-                .childHandler(new ServerInitializer(upstreamClient))
+                .childHandler(new ServerInitializer(upstreamClient, trafficRecorder))
                 .option(ChannelOption.SO_BACKLOG, 128)
                 .childOption(ChannelOption.SO_KEEPALIVE, true);
 
