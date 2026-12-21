@@ -29,7 +29,7 @@ public class TrafficRecorder {
             proxyRequest,
             proxyResponse,
             duration,
-            errorMessage  
+            errorMessage
         );
 
         storage.save(record);
